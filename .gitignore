@@ -3,5 +3,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+.env.*
+!.env.example
 credentials.json
+*credentials*.json
+client_secret*.json
 token.json
+*token*.json

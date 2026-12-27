@@ -45,6 +45,39 @@ class ClassroomTests(unittest.TestCase):
         self.assertNotIn("sensitive", str(error.exception))
         self.assertIn("403", str(error.exception))
 
+    def test_nested_values_under_allowed_keys_are_dropped(self):
+        self.response.json.return_value = {
+            "courses": [{"id": {"email": "mario.rossi@esempio.it", "name": "Mario Rossi"}, "courseState": "ACTIVE"}],
+            "nextPageToken": {"nested": "segreto"},
+        }
+        result = self.client.list_courses(10)
+        self.assertEqual(result, {"courses": [{"courseState": "ACTIVE"}], "next_page_token": None})
+        self.response.json.return_value = {
+            "courseWorkMaterial": [{"id": ["42"], "state": "PUBLISHED", "updateTime": {"when": "ieri"}, "topicId": "7"}],
+        }
+        result = self.client.list_materials("123")
+        self.assertEqual(result["materials"], [{"state": "PUBLISHED", "topicId": "7"}])
+
+    def test_non_list_collection_is_an_error_not_an_empty_page(self):
+        self.response.json.return_value = {"courses": {"id": "123", "name": "private-marker"}}
+        with self.assertRaises(RuntimeError) as error:
+            self.client.list_courses()
+        self.assertNotIn("private-marker", str(error.exception))
+        self.assertNotIn("123", str(error.exception))
+        self.response.json.return_value = {"courseWorkMaterial": "private-marker"}
+        with self.assertRaises(RuntimeError):
+            self.client.list_materials("123")
+
+    def test_transport_error_is_generic_and_not_chained(self):
+        self.session.get.side_effect = ConnectionError("GET https://classroom.googleapis.com/v1/courses/SEGRETID in /home/mstudente")
+        with self.assertRaises(RuntimeError) as error:
+            self.client.list_courses()
+        message = str(error.exception)
+        self.assertNotIn("SEGRETID", message)
+        self.assertNotIn("/home/", message)
+        self.assertIsNone(error.exception.__cause__)
+        self.assertTrue(error.exception.__suppress_context__)
+
 
 if __name__ == "__main__":
     unittest.main()
